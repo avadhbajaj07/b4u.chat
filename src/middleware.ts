@@ -1,12 +1,39 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+const protectedPaths = [
+  '/agents', '/analytics', '/automations', '/bookings', '/broadcasts',
+  '/commerce', '/contacts', '/dashboard', '/developer-console', '/flows',
+  '/growth-tools', '/inbox', '/integrations', '/leads', '/notifications',
+  '/onboarding', '/payments', '/pipelines', '/settings', '/templates',
+]
+
+function isProtectedPath(pathname: string) {
+  return protectedPaths.some(path => pathname === path || pathname.startsWith(`${path}/`))
+}
+
 export async function middleware(request: NextRequest) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!url || !key) {
+    const { pathname } = request.nextUrl
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Workspace is not configured' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      })
+    }
+    if (isProtectedPath(pathname) || /^\/(?:join|auth)(?:\/|$)/.test(pathname)) {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
+    return NextResponse.next({ request })
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    url,
+    key,
     {
       cookies: {
         getAll() {
@@ -70,14 +97,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Protected pages - redirect to login if not authenticated
-  const protectedPaths = [
-    '/agents', '/automations', '/broadcasts', '/contacts', '/dashboard',
-    '/flows', '/inbox', '/leads', '/notifications', '/onboarding',
-    '/pipelines', '/integrations', '/settings', '/templates',
-  ]
-  if (!user && protectedPaths.some(path =>
-    request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`)
-  )) {
+  if (!user && isProtectedPath(request.nextUrl.pathname)) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return withRefreshedCookies(NextResponse.redirect(url))

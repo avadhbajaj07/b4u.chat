@@ -205,7 +205,7 @@ export function ConnectWhatsAppModal({ open, onClose, onSuccess }: ConnectWhatsA
     return () => window.removeEventListener('message', handleMessage);
   }, [onClose, onSuccess]);
 
-  if (!open) return null;
+  if (!open || isSyncing) return null;
 
   const completeBackendExchange = async (
     code?: string,
@@ -251,9 +251,7 @@ export function ConnectWhatsAppModal({ open, onClose, onSuccess }: ConnectWhatsA
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'WhatsApp connection failed';
       console.error('[Embedded Signup Handshake Error]:', err);
-      if (code) {
-        toast.error(msg, { id: 'wa-onboarding' });
-      }
+      toast.error(msg, { id: 'wa-onboarding' });
     } finally {
       setIsLaunching(false);
       setIsSyncing(false);
@@ -689,8 +687,11 @@ export function ConnectWhatsAppModal({ open, onClose, onSuccess }: ConnectWhatsA
 
               <div className="flex items-center gap-3 w-full sm:w-auto">
                 <button
-                  onClick={onClose}
-                  disabled={isLaunching || isSyncing}
+                  onClick={() => {
+                    setIsLaunching(false);
+                    onClose();
+                  }}
+                  disabled={isSyncing}
                   className="w-1/2 sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-semibold transition-colors disabled:opacity-50"
                 >
                   Cancel
